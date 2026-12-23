@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ml">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>അഡ്മിൻ - മെറിഡിയൻ വയർ</title>
+<style>
+body{font:16px/1.6 system-ui,sans-serif;max-width:600px;margin:auto;padding:16px}
+input,select,textarea,button{font:inherit;box-sizing:border-box;padding:8px}
+input,select,textarea{width:100%;margin-bottom:10px}
+li{border-bottom:1px solid #ccc;padding:8px 0}[hidden]{display:none!important}
+</style>
+<h1>അഡ്മിൻ പേജ്</h1>
+<p id="msg" role="status"></p>
+<form id="login">
+<input id="email" type="email" placeholder="ഇമെയിൽ" required autocomplete="username">
+<input id="pass" type="password" placeholder="പാസ്‌വേഡ്" required autocomplete="current-password">
+<button>ലോഗിൻ</button>
+</form>
+<div id="panel" hidden>
+<form id="edit">
+<select id="category">
+<option value="World">ലോകം</option><option value="India">ഇന്ത്യ</option><option value="Local">പ്രാദേശികം</option><option value="News">വാർത്തകൾ</option>
+<option value="Economy">സാമ്പത്തികം</option><option value="Climate">കാലാവസ്ഥ</option><option value="Opinion">അഭിപ്രായം</option><option value="Sport">കായികം</option>
+</select>
+<input id="title" placeholder="തലക്കെട്ട്" required>
+<input id="summary" placeholder="ചുരുക്കം" required>
+<textarea id="body" rows="8" placeholder="വിശദമായ വാർത്ത"></textarea>
+<input id="image_url" type="url" placeholder="ഫോട്ടോ ലിങ്ക് (https://) - നിർബന്ധമില്ല">
+<button>സേവ് ചെയ്യുക</button> <button type="button" id="clear">പുതിയത്</button> <button type="button" id="out">ലോഗൗട്ട്</button>
+</form>
+<ul id="list"></ul>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+const $=i=>document.getElementById(i),say=t=>$("msg").textContent=t,F=["category","title","summary","body","image_url"];
+let db,editing=null;
+function reset(){editing=null;$("edit").reset()}
+function show(on){$("login").hidden=on;$("panel").hidden=!on;if(on)list()}
+function button(text,fn){const b=document.createElement("button");b.type="button";b.textContent=text;b.onclick=fn;return b}
+async function list(){
+  const{data,error}=await db.from("stories").select("*").order("created_at",{ascending:false}).limit(100);
+  if(error)return say(error.message);
+  $("list").replaceChildren(...data.map(s=>{
+    const li=document.createElement("li");
+    const del=button("ഡിലീറ്റ്",async()=>{
+      if(del.textContent!=="ഉറപ്പാണോ?"){del.textContent="ഉറപ്പാണോ?";return}
+      const r=await db.from("stories").delete().eq("id",s.id).select();
+      say(r.error?r.error.message:r.data.length?"ഡിലീറ്റ് ചെയ്തു":"അനുമതിയില്ല");reset();list()});
+    li.append(s.title+" ",button("തിരുത്തുക",()=>{editing=s.id;F.forEach(f=>$(f).value=s[f]??"");scrollTo(0,0)}),del);
+    return li}));
+}
+if(!CONFIG.url.startsWith("https://")){say("ആദ്യം config.js-ൽ Supabase വിവരങ്ങൾ ചേർക്കുക.");$("login").hidden=true}
+else{
+  db=supabase.createClient(CONFIG.url,CONFIG.key);
+  db.auth.getSession().then(r=>show(!!r.data.session));
+  $("login").onsubmit=async e=>{e.preventDefault();const{error}=await db.auth.signInWithPassword({email:$("email").value,password:$("pass").value});say(error?error.message:"");if(!error)show(true)};
+  $("out").onclick=async()=>{await db.auth.signOut();reset();show(false)};
+  $("clear").onclick=reset;
+  $("edit").onsubmit=async e=>{
+    e.preventDefault();
+    const row=Object.fromEntries(F.map(f=>[f,$(f).value.trim()]));
+    const t=db.from("stories");
+    const{error}=await(editing?t.update(row).eq("id",editing):t.insert(row)).select().single();
+    if(error)return say("സേവ് ആയില്ല: "+error.message);
+    say("സേവ് ചെയ്തു");reset();list()};
+}
+</script>
+</html>
